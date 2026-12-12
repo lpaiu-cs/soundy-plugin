@@ -336,6 +336,7 @@ public class SoundyAudioTrack extends DelegatedAudioTrack {
 				} catch (ExecutionException e) {
 					throw new IOException("Prefetch failed for " + url, e.getCause());
 				} catch (InterruptedException e) {
+					prefetched.cancel(true);
 					Thread.currentThread().interrupt();
 					throw new IOException("Prefetch interrupted", e);
 				}
