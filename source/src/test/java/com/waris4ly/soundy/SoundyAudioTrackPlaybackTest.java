@@ -2,6 +2,8 @@ package com.waris4ly.soundy;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,12 +12,16 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SoundyAudioTrackPlaybackTest {
 
@@ -70,6 +76,49 @@ class SoundyAudioTrackPlaybackTest {
 		FakeSource source = new FakeSource();
 
 		assertEquals(List.of("old/init"), readAll(provider(source, DURATIONS.length)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void cancelsInFlightPrefetchOnCloseOrInterruptedRead(boolean interruptRead) throws Exception {
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch cancelled = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		FakeSource source = new FakeSource() {
+			@Override
+			public byte[] fetch(String url) {
+				if (url.equals("old/0")) {
+					started.countDown();
+					try {
+						release.await();
+					} catch (InterruptedException e) {
+						cancelled.countDown();
+						Thread.currentThread().interrupt();
+					}
+				}
+				return super.fetch(url);
+			}
+		};
+
+		try {
+			try (var provider = provider(source, 0)) {
+				provider.next().close();
+				assertTrue(started.await(5, TimeUnit.SECONDS));
+				if (interruptRead) {
+					Thread.currentThread().interrupt();
+					try {
+						IOException error = assertThrows(IOException.class, provider::next);
+						assertInstanceOf(InterruptedException.class, error.getCause());
+						assertTrue(Thread.currentThread().isInterrupted());
+					} finally {
+						Thread.interrupted();
+					}
+				}
+			}
+			assertTrue(cancelled.await(5, TimeUnit.SECONDS));
+		} finally {
+			release.countDown();
+		}
 	}
 
 	@Test
