@@ -154,7 +154,7 @@ class SoundCloudPlaybackEdgeCasesIT {
 		for (int i = 0; i < playlist.segments.size(); i++) {
 			SoundyHlsPlaylistParser.Segment segment = playlist.segments.get(i);
 			String url = i < fromSegment ? segment.url : segment.url.replaceAll("Signature=[^&]+", "Signature=AAAA");
-			segments.add(new SoundyHlsPlaylistParser.Segment(url, segment.durationMs));
+			segments.add(segment.withUrl(url));
 		}
 		return new SoundyHlsPlaylistParser.Playlist(playlist.initUrl, segments);
 	}

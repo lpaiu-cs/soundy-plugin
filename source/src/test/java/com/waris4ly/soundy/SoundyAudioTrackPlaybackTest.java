@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -54,6 +55,24 @@ class SoundyAudioTrackPlaybackTest {
 		source.fresh = playlist("new", 10007L, 9984L);
 
 		assertThrows(IOException.class, provider(source, 0)::next);
+	}
+
+	@Test
+	void refreshPreservesFractionalBoundariesWhenOnlyUrlsChange() throws IOException {
+		var original = SoundyHlsPlaylistParser.parse(new String[]{"#EXT-X-MAP:URI=\"init\"", "#EXTINF:1.000500,", "0"},
+				URI.create("https://old/"));
+		FakeSource source = new FakeSource();
+		source.rejected.add(original.initUrl);
+		source.fresh = new SoundyHlsPlaylistParser.Playlist("new/init",
+				List.of(original.segments.get(0).withUrl("new/0")));
+		try (var provider = new SoundyAudioTrack.Fmp4StreamProvider(source, prefetchExecutor, original, 0)) {
+			assertEquals(List.of("new/init", "new/0"), readAll(provider));
+		}
+
+		source.fresh = playlist("new", 1000L);
+		try (var provider = new SoundyAudioTrack.Fmp4StreamProvider(source, prefetchExecutor, original, 0)) {
+			assertThrows(IOException.class, provider::next);
+		}
 	}
 
 	@Test

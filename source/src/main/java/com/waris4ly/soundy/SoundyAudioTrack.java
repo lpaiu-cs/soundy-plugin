@@ -26,6 +26,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -105,14 +106,15 @@ public class SoundyAudioTrack extends DelegatedAudioTrack {
 			return 0;
 		}
 
-		long cumulativeMs = 0;
+		Duration position = Duration.ofMillis(positionMs);
+		Duration cumulative = Duration.ZERO;
 		for (int i = 0; i < segments.size(); i++) {
-			Long duration = segments.get(i).durationMs;
+			Duration duration = segments.get(i).duration;
 			if (duration == null) {
 				return i;
 			}
-			cumulativeMs += duration;
-			if (positionMs < cumulativeMs) {
+			cumulative = cumulative.plus(duration);
+			if (position.compareTo(cumulative) < 0) {
 				return i;
 			}
 		}
@@ -120,13 +122,17 @@ public class SoundyAudioTrack extends DelegatedAudioTrack {
 	}
 
 	static long totalDurationMs(List<SoundyHlsPlaylistParser.Segment> segments) {
-		long totalMs = 0;
+		return totalDuration(segments).toMillis();
+	}
+
+	private static Duration totalDuration(List<SoundyHlsPlaylistParser.Segment> segments) {
+		Duration total = Duration.ZERO;
 		for (SoundyHlsPlaylistParser.Segment segment : segments) {
-			if (segment.durationMs != null) {
-				totalMs += segment.durationMs;
+			if (segment.duration != null) {
+				total = total.plus(segment.duration);
 			}
 		}
-		return totalMs;
+		return total;
 	}
 
 	/**
@@ -135,8 +141,10 @@ public class SoundyAudioTrack extends DelegatedAudioTrack {
 	 * the track ends instead of restarting.
 	 */
 	static int seekSegmentIndex(List<SoundyHlsPlaylistParser.Segment> segments, long trackLengthMs, long positionMs) {
-		long endMs = trackLengthMs > 0 ? trackLengthMs : totalDurationMs(segments);
-		return endMs > 0 && positionMs >= endMs ? segments.size() : segmentIndexFor(segments, positionMs);
+		Duration end = trackLengthMs > 0 ? Duration.ofMillis(trackLengthMs) : totalDuration(segments);
+		return end.compareTo(Duration.ZERO) > 0 && Duration.ofMillis(positionMs).compareTo(end) >= 0
+				? segments.size()
+				: segmentIndexFor(segments, positionMs);
 	}
 
 	private class Fmp4Player implements SegmentSource {
@@ -362,8 +370,8 @@ public class SoundyAudioTrack extends DelegatedAudioTrack {
 			return data;
 		}
 
-		private static List<Long> durations(SoundyHlsPlaylistParser.Playlist playlist) {
-			return playlist.segments.stream().map(segment -> segment.durationMs).toList();
+		private static List<Duration> durations(SoundyHlsPlaylistParser.Playlist playlist) {
+			return playlist.segments.stream().map(segment -> segment.duration).toList();
 		}
 
 		private String urlFor(int index) {
