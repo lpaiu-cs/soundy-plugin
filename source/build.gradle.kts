@@ -14,6 +14,7 @@ dependencies {
 }
 
 tasks.test {
+    inputs.property("SOUNDY_IT", providers.environmentVariable("SOUNDY_IT").map { it == "1" }.orElse(false))
     useJUnitPlatform()
     jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
