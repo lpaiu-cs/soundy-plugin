@@ -6,6 +6,7 @@ import org.apache.http.client.methods.HttpGet;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -21,10 +22,20 @@ public final class SoundyHlsPlaylistParser {
 	public static final class Segment {
 		public final String url;
 		public final Long durationMs;
+		final Duration duration;
 
 		public Segment(String url, Long durationMs) {
+			this(url, durationMs == null ? null : Duration.ofMillis(durationMs));
+		}
+
+		private Segment(String url, Duration duration) {
 			this.url = url;
-			this.durationMs = durationMs;
+			this.duration = duration;
+			this.durationMs = duration == null ? null : duration.toMillis();
+		}
+
+		Segment withUrl(String url) {
+			return new Segment(url, duration);
 		}
 	}
 
@@ -47,7 +58,7 @@ public final class SoundyHlsPlaylistParser {
 	static Playlist parse(String[] lines, URI playlistUri) {
 		String initUrl = null;
 		List<Segment> segments = new ArrayList<>();
-		Long pendingDurationMs = null;
+		Duration pendingDuration = null;
 
 		for (String lineText : lines) {
 			String line = lineText.trim();
@@ -62,11 +73,11 @@ public final class SoundyHlsPlaylistParser {
 						initUrl = resolveUrl(playlistUri, matcher.group(1));
 					}
 				} else if (line.startsWith("#EXTINF:")) {
-					pendingDurationMs = parseDurationMs(line.substring("#EXTINF:".length()));
+					pendingDuration = parseDuration(line.substring("#EXTINF:".length()));
 				}
 			} else {
-				segments.add(new Segment(resolveUrl(playlistUri, line), pendingDurationMs));
-				pendingDurationMs = null;
+				segments.add(new Segment(resolveUrl(playlistUri, line), pendingDuration));
+				pendingDuration = null;
 			}
 		}
 
@@ -80,11 +91,11 @@ public final class SoundyHlsPlaylistParser {
 		return playlistUri.resolve(url).toString();
 	}
 
-	private static Long parseDurationMs(String directiveValue) {
+	private static Duration parseDuration(String directiveValue) {
 		int commaIndex = directiveValue.indexOf(',');
 		String raw = commaIndex >= 0 ? directiveValue.substring(0, commaIndex) : directiveValue;
 		try {
-			return (long) (Double.parseDouble(raw.trim()) * 1000.0);
+			return Duration.ofNanos(Math.round(Double.parseDouble(raw.trim()) * 1_000_000_000));
 		} catch (NumberFormatException e) {
 			return null;
 		}
