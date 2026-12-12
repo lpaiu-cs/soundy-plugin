@@ -7,7 +7,7 @@ plugins {
 
 allprojects {
     group = "com.waris4ly.soundy"
-    version = "1.1.1"
+    version = "2.0.0"
 
     repositories {
         mavenCentral()
