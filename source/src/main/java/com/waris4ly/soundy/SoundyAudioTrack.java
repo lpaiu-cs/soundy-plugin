@@ -139,7 +139,7 @@ public class SoundyAudioTrack extends DelegatedAudioTrack {
 		return endMs > 0 && positionMs >= endMs ? segments.size() : segmentIndexFor(segments, positionMs);
 	}
 
-	private class Fmp4Player implements SegmentSource {
+	class Fmp4Player implements SegmentSource {
 		private static final int MAX_FETCH_RETRIES = 3;
 		private static final long RETRY_BACKOFF_MS = 150L;
 
@@ -151,7 +151,7 @@ public class SoundyAudioTrack extends DelegatedAudioTrack {
 		private MpegFileTrackProvider reader;
 		private Fmp4StreamProvider provider;
 
-		private Fmp4Player(SoundyHlsPlaylistParser.Playlist playlist, LocalAudioTrackExecutor executor) {
+		Fmp4Player(SoundyHlsPlaylistParser.Playlist playlist, LocalAudioTrackExecutor executor) {
 			this.playlist = playlist;
 			this.executor = executor;
 		}
@@ -258,7 +258,11 @@ public class SoundyAudioTrack extends DelegatedAudioTrack {
 					if (!HttpClientTools.isSuccessWithContent(status)) {
 						throw new IOException("HTTP " + status + " for segment: " + url);
 					}
-					return EntityUtils.toByteArray(response.getEntity());
+					byte[] data = EntityUtils.toByteArray(response.getEntity());
+					if (data.length == 0) {
+						throw new IOException("Empty HLS segment");
+					}
+					return data;
 				} catch (IOException e) {
 					lastException = e;
 				}
